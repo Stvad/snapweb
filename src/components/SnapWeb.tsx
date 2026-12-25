@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import '../main.css';
 import Server from './Server';
 import AboutDialog from './AboutDialog';
 import SettingsDialog from './Settings';
