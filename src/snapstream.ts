@@ -856,6 +856,9 @@ class SnapStream {
     }
 
     private connect() {
+        // stop() may have come while waiting to reconnect
+        if (this.stopped)
+            return;
         this.streamsocket = new WebSocket(this.baseUrl + '/stream');
         this.streamsocket.binaryType = "arraybuffer";
         this.streamsocket.onmessage = (ev) => this.onMessage(ev);
@@ -996,6 +999,10 @@ class SnapStream {
         //     this.ctx.close();
         // }
         this.ctx.suspend();
+        this.clearBuffers();
+    }
+
+    private clearBuffers() {
         while (this.audioBuffers.length > 0) {
             const buffer = this.audioBuffers.pop();
             buffer!.onended = () => { };
@@ -1007,8 +1014,11 @@ class SnapStream {
     }
 
     public stop() {
+        this.stopped = true;
         window.clearInterval(this.syncHandle);
         this.stopAudio();
+        // Every play makes a new SnapStream with its own context, and browsers only allow so many of them
+        this.ctx.close();
         this.decoder?.free();
         if (this.streamsocket.readyState === WebSocket.OPEN || this.streamsocket.readyState === WebSocket.CONNECTING) {
             this.streamsocket.onclose = () => { };
@@ -1017,6 +1027,10 @@ class SnapStream {
     }
 
     public play() {
+        // The server sends a new codec header, which ends up here, on every reconnect and change of stream. Buffers
+        // still scheduled from before would keep rescheduling themselves next to the new ones, each time pushing
+        // playback further ahead, until it asks for audio that hasn't arrived yet and stays silent.
+        this.clearBuffers();
         this.playTime = this.timeProvider.nowSec() + 0.1;
         for (let i = 1; i <= this.audioBufferCount; ++i) {
             this.playNext();
@@ -1043,6 +1057,7 @@ class SnapStream {
     }
 
     baseUrl: string;
+    stopped: boolean = false;
     streamsocket!: WebSocket;
     playTime: number = 0;
     msgId: number = 0;
