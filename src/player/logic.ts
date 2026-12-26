@@ -1,5 +1,7 @@
 /** Pure decisions behind the player, kept free of the DOM and sockets so they can be tested directly. */
 
+export const TITLE = 'Westie Pirates Silent Disco';
+
 /** Name of the snapserver source with the timing tick. A tool, not a channel, so guests never see it listed. */
 export const TIMING_STREAM = 'Calibration';
 

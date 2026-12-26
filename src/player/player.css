@@ -78,9 +78,28 @@ h2 { font-size: 1.375rem; font-weight: 700; }
 @keyframes spin { to { transform: rotate(1turn); } }
 @keyframes pulse { from { transform: scale(0.96); opacity: 0.8; } to { transform: scale(1.16); opacity: 0; } }
 
-.message { text-align: center; max-width: 34ch; min-height: 7.5rem; }
+/* What's under the button changes with the status; the reserved height keeps the button itself from jumping. */
+.below { min-height: 11.5rem; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.message { text-align: center; max-width: 34ch; }
 .title { font-size: 1.625rem; font-weight: 700; text-wrap: balance; }
 .hint { margin-top: 8px; font-size: 1.0625rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
+
+.headphones { max-width: 36ch; text-align: center; color: var(--muted); font-size: 1.0625rem; line-height: 1.45; }
+.headphones summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent);
+  text-underline-offset: 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+.headphones summary::-webkit-details-marker { display: none; }
+.headphones p { text-wrap: pretty; }
 
 .pill { min-height: 48px; padding: 0 22px; border-radius: 24px; background: var(--text); color: var(--bg); font-weight: 600; }
 
@@ -143,7 +162,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 @media (orientation: landscape) and (max-height: 500px) {
   .stage { flex-direction: row; gap: 40px; padding: 12px 0; }
   .play { width: min(44vh, 200px); }
-  .message { text-align: left; min-height: 0; }
+  .below { min-height: 0; align-items: flex-start; }
+  .message, .headphones { text-align: left; }
+  .headphones summary { justify-content: flex-start; }
 }
 
 @media (prefers-reduced-motion: reduce) {

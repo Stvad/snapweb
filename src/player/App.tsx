@@ -1,13 +1,13 @@
 import { useRef, useSyncExternalStore, type CSSProperties } from 'react';
 import type { Player, PlayerState } from './player';
 import './player.css';
-import { TIMING_STEP_MS, describeTiming, type Status } from './logic';
+import { TIMING_STEP_MS, TITLE, describeTiming, type Status } from './logic';
 
 const MESSAGES: Record<Status, { title: string; hint?: string }> = {
     connecting: { title: 'Connecting…' },
-    ready: { title: 'Tap to listen', hint: 'Put your headphones on first.' },
+    ready: { title: 'Tap to listen' },
     starting: { title: 'Starting…' },
-    playing: { title: 'You’re in', hint: 'You can lock your phone. The music keeps playing.' },
+    playing: { title: 'You’re in' },
     silent: { title: 'Waiting for the DJ', hint: 'You’re connected. The music will start by itself.' },
     lost: {
         title: 'Can’t reach the music',
@@ -34,7 +34,7 @@ export function App({ player }: { player: Player }) {
     return (
         <main data-status={state.status} style={{ '--accent': colorOf(state.channels, state.channel) } as CSSProperties}>
             <header>
-                <h1>Silent Disco</h1>
+                <h1>{TITLE}</h1>
                 <button className="icon-button" aria-label="Settings" onClick={() => settings.current?.showModal()}>
                     <SettingsIcon />
                 </button>
@@ -44,12 +44,22 @@ export function App({ player }: { player: Player }) {
                 <button className="play" aria-label={state.wantsPlay ? 'Pause' : 'Play'} onClick={() => player.toggle()}>
                     {state.wantsPlay ? <PauseIcon /> : <PlayIcon />}
                 </button>
-                <div className="message" role="status">
-                    <p className="title">{title}</p>
-                    {hint && <p className="hint">{hint}</p>}
+                <div className="below">
+                    <div className="message" role="status">
+                        <p className="title">{title}</p>
+                        {hint && <p className="hint">{hint}</p>}
+                    </div>
+                    {state.status === 'ready' &&
+                        <details className="headphones">
+                            <summary>Wired headphones work best</summary>
+                            <p>
+                                Bluetooth adds a delay, so you’d hear the beat later than the people around you.
+                                If Bluetooth is what you have, press play and then adjust the timing at the top right.
+                            </p>
+                        </details>}
+                    {state.muted && state.wantsPlay &&
+                        <button className="pill" onClick={() => player.unmute()}>Your sound is off. Turn it on</button>}
                 </div>
-                {state.muted && state.wantsPlay &&
-                    <button className="pill" onClick={() => player.unmute()}>Your sound is off. Turn it on</button>}
             </section>
 
             {state.channels.length > 1 && <Channels player={player} state={state} />}

@@ -2,7 +2,7 @@ import { SnapControl, type Snapcast } from '../snapcontrol';
 import { SnapStream } from '../snapstream';
 import silence from '../assets/10-seconds-of-silence.mp3';
 import icon from './icon.png';
-import { TIMING_STREAM, channelsOf, chooseChannel, clampTiming, statusOf, type Status } from './logic';
+import { TIMING_STREAM, TITLE, channelsOf, chooseChannel, clampTiming, statusOf, type Status } from './logic';
 
 const POLL_MS = 500;
 const CONNECT_PATIENCE_MS = 5000;
@@ -311,7 +311,7 @@ export class Player {
             return;
         navigator.mediaSession.playbackState = this.wantsPlay ? 'playing' : 'paused';
         navigator.mediaSession.metadata = new MediaMetadata({
-            title: 'Silent Disco',
+            title: TITLE,
             artist: this.state.channels.length > 1 ? this.state.channel ?? '' : '',
             artwork: [{ src: icon, sizes: '512x512', type: 'image/png' }],
         });
