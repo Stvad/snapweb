@@ -11,6 +11,9 @@ export default defineConfig({
   plugins: [react(),
   VitePWA({
     registerType: 'autoUpdate',
+    // An offline copy is of no use without the server, and showed the previous version on localhost after every update.
+    // This removes the ones already installed.
+    selfDestroying: true,
     includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
     manifest: {
       name: 'Snapweb - Snapcast web client',
