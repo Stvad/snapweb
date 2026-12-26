@@ -7,8 +7,6 @@ export const TIMING_STREAM = 'Calibration';
 
 export const TIMING_STEP_MS = 10;
 
-/** snapstream.ts schedules 3 buffers of 80 ms ahead; the rest covers the network and decoding. */
-const PLAYBACK_LEAD_MS = 300;
 const MAX_DELAY_MS = 500;
 
 export interface StreamInfo {
@@ -56,13 +54,9 @@ export function statusOf(c: Conditions): Status {
     return c.channelIdle ? 'silent' : 'starting';
 }
 
-/**
- * Positive timing = this phone plays earlier. That eats into the server's buffer, so how far it can go depends on
- * the buffer; past that point the audio needed hasn't arrived yet and the sound cuts out.
- */
-export function clampTiming(ms: number, serverBufferMs: number): number {
-    const earliest = Math.max(0, serverBufferMs - PLAYBACK_LEAD_MS);
-    return Math.min(earliest, Math.max(-MAX_DELAY_MS, ms));
+/** Positive timing = this phone plays earlier, which only works as far as the server's buffer leaves headroom. */
+export function clampTiming(ms: number, headroomMs: number): number {
+    return Math.min(Math.max(0, headroomMs), Math.max(-MAX_DELAY_MS, ms));
 }
 
 export function describeTiming(ms: number): string {

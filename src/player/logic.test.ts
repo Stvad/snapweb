@@ -49,10 +49,10 @@ test('silence from the DJ is not presented as a fault of the phone', () => {
 });
 
 test('timing can’t be moved earlier than the server’s buffer allows', () => {
-    assert.equal(clampTiming(500, 400), 100);
-    assert.equal(clampTiming(500, 1000), 500);
-    assert.equal(clampTiming(50, 200), 0);
-    assert.equal(clampTiming(-900, 400), -500);
+    assert.equal(clampTiming(500, 100), 100);
+    assert.equal(clampTiming(500, 700), 500);
+    assert.equal(clampTiming(50, -100), 0);
+    assert.equal(clampTiming(-900, 100), -500);
 });
 
 test('timing in words', () => {

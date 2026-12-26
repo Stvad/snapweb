@@ -6,7 +6,7 @@ import { TIMING_STREAM, TITLE, channelsOf, chooseChannel, clampTiming, statusOf,
 
 const POLL_MS = 500;
 const CONNECT_PATIENCE_MS = 5000;
-/** How long playback may stay without audio before the connection is considered dead and is reopened. */
+/** The server answers every second. After this long without a word the connection is considered dead and is reopened. */
 const STALL_MS = 8000;
 
 export interface PlayerState {
@@ -36,7 +36,7 @@ export class Player {
     private connectionFailed = false;
     private openedAt = performance.now();
     private lastAudioAt = -Infinity;
-    private stalledSince = 0;
+    private reconnectedAt = 0;
     /** Channel to move to as soon as the server lets us; null = stay where the server has us. */
     private pendingChannel: string | null = null;
     private leavingGroup = false;
@@ -56,9 +56,9 @@ export class Player {
         this.keepAlive.src = silence;
         this.keepAlive.loop = true;
         // The phone pauses the element by itself when headphones are unplugged or a call comes in. Follow it, so the
-        // music doesn't carry on through the loudspeaker.
-        this.keepAlive.onpause = () => this.pause();
-        this.keepAlive.onplay = () => this.play();
+        // music doesn't carry on through the loudspeaker. The events arrive late: check that they're still true.
+        this.keepAlive.onpause = () => { if (this.keepAlive.paused) this.pause(); };
+        this.keepAlive.onplay = () => { if (!this.keepAlive.paused) this.play(); };
 
         const session = navigator.mediaSession;
         session?.setActionHandler('play', () => this.play());
@@ -104,7 +104,7 @@ export class Player {
             return;
         this.wantsPlay = true;
         this.lastAudioAt = -Infinity;
-        this.stalledSince = performance.now();
+        this.reconnectedAt = performance.now();
         this.keepAlive.play().catch((error: DOMException) => {
             if (error.name === 'NotAllowedError')
                 this.pause();
@@ -154,7 +154,7 @@ export class Player {
         const client = this.myClient();
         if (!client)
             return;
-        this.control.setClientLatency(client.id, clampTiming(ms, this.serverBufferMs()));
+        this.control.setClientLatency(client.id, clampTiming(ms, this.stream?.headroomMs() ?? 0));
         this.update();
     }
 
@@ -177,10 +177,6 @@ export class Player {
 
     private myClient(): Snapcast.Client | null {
         return this.control.server.getClient(SnapStream.getClientId());
-    }
-
-    private serverBufferMs(): number {
-        return this.stream?.serverSettings?.bufferMs ?? 0;
     }
 
     private onServerChange() {
@@ -226,11 +222,9 @@ export class Player {
         if (!this.connected && now - this.openedAt > CONNECT_PATIENCE_MS)
             this.connectionFailed = true;
 
-        if (!this.wantsPlay || this.audioFlowing() || this.channelIdle())
-            this.stalledSince = now;
-        else if (now - this.stalledSince > STALL_MS) {
-            // A phone that hopped networks can sit on a dead socket for minutes without noticing.
-            this.stalledSince = now;
+        // A phone that hopped networks can sit on a dead socket for minutes without noticing.
+        if (stream && now - Math.max(stream.lastMessageAt, this.reconnectedAt) > STALL_MS) {
+            this.reconnectedAt = now;
             this.reconnect();
         }
         this.update();
@@ -272,7 +266,7 @@ export class Player {
         const client = this.myClient();
         const { streams } = this.control.server;
         const channels = channelsOf(streams);
-        const buffer = this.serverBufferMs();
+        const headroom = this.stream?.serverSettings ? this.stream.headroomMs() : null;
         const ms = client?.config.latency ?? 0;
         return {
             status: statusOf({
@@ -288,10 +282,10 @@ export class Player {
                 channels, this.pendingChannel ?? (this.tick ? this.channelBeforeTick : null), group?.stream_id ?? null),
             muted: Boolean(client && group
                 && (client.config.volume.muted || client.config.volume.percent === 0 || group.muted)),
-            timing: client && buffer > 0 ? {
+            timing: client && headroom !== null ? {
                 ms,
-                canGoEarlier: clampTiming(ms + 1, buffer) > ms,
-                canGoLater: clampTiming(ms - 1, buffer) < ms,
+                canGoEarlier: clampTiming(ms + 1, headroom) > ms,
+                canGoLater: clampTiming(ms - 1, headroom) < ms,
             } : null,
             timingTick: streams.some(stream => stream.id === TIMING_STREAM) ? this.tick : null,
         };

@@ -1,3 +1,4 @@
+import { ClockOffset } from './clockoffset.ts'
 import { getPersistentValue } from './config.ts'
 import { AudioContext, IAudioBuffer, IAudioContext, IAudioBufferSourceNode, IGainNode } from 'standardized-audio-context'
 
@@ -540,19 +541,14 @@ class TimeProvider {
     }
 
     reset() {
-        this.diffBuffer.length = 0;
-        this.diff = 0;
+        this.offset.reset();
     }
 
     setDiff(c2s: number, s2c: number) {
         if (this.now() === 0) {
             this.reset()
         } else {
-            if (this.diffBuffer.push((c2s - s2c) / 2) > 100)
-                this.diffBuffer.shift();
-            const sorted = [...this.diffBuffer];
-            sorted.sort()
-            this.diff = sorted[Math.floor(sorted.length / 2)];
+            this.offset.add((c2s - s2c) / 2);
         }
         // console.debug("c2s: " + c2s.toFixed(2) + ", s2c: " + s2c.toFixed(2) + ", diff: " + this.diff.toFixed(2) + ", now: " + this.now().toFixed(2) + ", server.now: " + this.serverNow().toFixed(2) + ", win.now: " + window.performance.now().toFixed(2));
         // console.log("now: " + this.now() + "\t" + this.now() + "\t" + this.now());
@@ -578,11 +574,10 @@ class TimeProvider {
     }
 
     serverTime(localTimeMs: number) {
-        return localTimeMs + this.diff;
+        return localTimeMs + this.offset.value;
     }
 
-    diffBuffer: Array<number> = new Array<number>();
-    diff: number = 0;
+    offset = new ClockOffset();
     ctx?: AudioContext;
 }
 
@@ -814,6 +809,11 @@ class WasmAudioDecoder extends Decoder {
     private decoderFunction: ((_: ArrayBuffer) => Promise<FLACDecodedAudio | OggVorbisDecodedAudio | OpusDecodedAudio<OpusDecoderSampleRate>>) | undefined;
 }
 
+/** How far ahead of the speaker audio is taken from the server's buffer: what's scheduled, plus the network and decoding. */
+const LEAD_MS = 300;
+/** Don't resync, which is audible, for the small fluctuations in the latency that browsers report. */
+const LATENCY_TOLERANCE_MS = 10;
+
 class SnapStream {
     constructor(baseUrl: string) {
         this.baseUrl = baseUrl;
@@ -844,6 +844,11 @@ class SnapStream {
             this.ctx = new AudioContextPatched(options);
             this.gainNode = this.ctx.createGain();
             this.gainNode.connect(this.ctx.destination);
+            // Our clock is this context's clock. Answers to questions asked by the previous clock are of no use.
+            this.timeProvider.setAudioContext(this.ctx);
+            this.ignoreTimeUntilMsgId = this.msgId;
+            this.latency = 0;
+            this.latencySamples = [];
         } else {
             // Web Audio API is not supported
             return false;
@@ -865,6 +870,8 @@ class SnapStream {
 
         this.streamsocket.onopen = () => {
             console.log("on open");
+            // It may be a restarted server, with another clock
+            this.timeProvider.reset();
             const hello = new HelloMessage();
 
             hello.mac = "00:00:00:00:00:00";
@@ -874,7 +881,7 @@ class SnapStream {
             hello.uniqueId = SnapStream.getClientId();
 
             this.sendMessage(hello);
-            this.syncTime();
+            this.syncTimeQuickly();
             this.syncHandle = window.setInterval(() => this.syncTime(), 1000);
         }
         this.streamsocket.onerror = (ev) => { console.error('error:', ev); };
@@ -904,21 +911,21 @@ class SnapStream {
                     // since this code is not triggered by direct user input, we cannt create a webkitAudioContext here
                     this.stopAudio();
                     this.setupAudioContext();
+                    this.syncTimeQuickly();
                 }
             }
 
             this.ctx.resume();
-            this.timeProvider.setAudioContext(this.ctx);
             this.gainNode.gain.value = this.serverSettings!.muted ? 0 : this.serverSettings!.volumePercent / 100;
             // this.timeProvider = new TimeProvider(this.ctx);
             this.stream = new AudioStream(this.timeProvider, this.sampleFormat, this.bufferMs);
-            this.latency = (this.ctx.baseLatency !== undefined ? this.ctx.baseLatency : 0) + (this.ctx.outputLatency !== undefined ? this.ctx!.outputLatency : 0)
-            console.log("Base latency: " + this.ctx.baseLatency + ", output latency: " + this.ctx!.outputLatency + ", latency: " + this.latency);
+            this.updateLatency();
             this.play();
         }
     }
 
     private async onMessage(msg: MessageEvent) {
+        this.lastMessageAt = window.performance.now();
         const view = new DataView(msg.data);
         const type = view.getUint16(0, true);
         if (type === 1) {
@@ -970,7 +977,8 @@ class SnapStream {
         } else if (type === 4) {
             if (this.timeProvider) {
                 const time = new TimeMessage(msg.data);
-                this.timeProvider.setDiff(time.latency.getMilliseconds(), this.timeProvider.now() - time.sent.getMilliseconds());
+                if (time.refersTo > this.ignoreTimeUntilMsgId)
+                    this.timeProvider.setDiff(time.latency.getMilliseconds(), this.timeProvider.now() - time.sent.getMilliseconds());
             }
             // console.log("Time sec: " + time.latency.sec + ", usec: " + time.latency.usec + ", diff: " + this.timeProvider.diff);
         } else {
@@ -987,11 +995,40 @@ class SnapStream {
         }
     }
 
+    /**
+     * Follow the delay between us and the ear. It's unknown (0) until audio has run for a moment, and changes when
+     * somebody switches to other headphones.
+     */
+    private updateLatency() {
+        const latency = (this.ctx.baseLatency ?? 0) + (this.ctx.outputLatency ?? 0);
+        this.latencySamples.push(latency);
+        if (this.latencySamples.length > 5)
+            this.latencySamples.shift();
+        const sorted = [...this.latencySamples].sort((a, b) => a - b);
+        const median = sorted[Math.floor(sorted.length / 2)];
+        if (Math.abs(median - this.latency) * 1000 > LATENCY_TOLERANCE_MS) {
+            console.log("Base latency: " + this.ctx.baseLatency + ", output latency: " + this.ctx.outputLatency + ", latency: " + median);
+            this.latency = median;
+        }
+    }
+
+    /** How much earlier (ms) this client can be set to play, on top of making up for its own latency. */
+    public headroomMs(): number {
+        return (this.serverSettings?.bufferMs ?? 0) - LEAD_MS - this.latency * 1000;
+    }
+
     private syncTime() {
+        this.updateLatency();
         const t = new TimeMessage();
         t.latency.setMilliseconds(this.timeProvider.now());
         this.sendMessage(t);
         // console.log("prepareSource median: " + Math.round(this.median * 10) / 10);
+    }
+
+    /** With a new clock: ask a few times right away, instead of being off until the next seconds have passed. */
+    private syncTimeQuickly() {
+        for (let i = 0; i < 5; i++)
+            window.setTimeout(() => { if (!this.stopped) this.syncTime(); }, i * 100);
     }
 
     private stopAudio() {
@@ -1039,7 +1076,10 @@ class SnapStream {
 
     public playNext() {
         const buffer = this.freeBuffers.pop() || this.ctx!.createBuffer(this.sampleFormat!.channels, this.bufferFrameCount, this.sampleFormat!.rate);
-        const playTimeMs = (this.playTime + this.latency) * 1000 - this.bufferMs;
+        // Asking for audio that hasn't arrived yet would give silence. A client that needs to be further ahead than the
+        // server's buffer allows is better off playing late.
+        const aheadMs = Math.min(this.latency * 1000 - this.bufferMs, -LEAD_MS);
+        const playTimeMs = this.playTime * 1000 + aheadMs;
         this.stream!.getNextBuffer(buffer, playTimeMs);
 
         const source = this.ctx!.createBufferSource();
@@ -1082,6 +1122,9 @@ class SnapStream {
     bufferNum: number = 0;
 
     latency: number = 0;
+    latencySamples: number[] = [];
+    ignoreTimeUntilMsgId: number = 0;
+    lastMessageAt: number = window.performance.now();
 }
 
 export { SnapStream }
