@@ -53,7 +53,7 @@ export function App({ player }: { player: Player }) {
                         <details className="headphones">
                             <summary>Wired headphones work best</summary>
                             <p>
-                                Bluetooth adds a delay, so you’d hear the beat later than the people around you.
+                                Bluetooth adds an unpredictable delay, so you may hear the beat later than the people around you.
                                 If Bluetooth is what you have, press play and then adjust the timing at the top right.
                             </p>
                         </details>}
