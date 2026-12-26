@@ -56,7 +56,8 @@ export function statusOf(c: Conditions): Status {
 
 /** Positive timing = this phone plays earlier, which only works as far as the server's buffer leaves headroom. */
 export function clampTiming(ms: number, headroomMs: number): number {
-    return Math.min(Math.max(0, headroomMs), Math.max(-MAX_DELAY_MS, ms));
+    const earliest = Math.max(0, Math.floor(headroomMs / TIMING_STEP_MS) * TIMING_STEP_MS);
+    return Math.min(earliest, Math.max(-MAX_DELAY_MS, ms));
 }
 
 export function describeTiming(ms: number): string {

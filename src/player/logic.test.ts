@@ -53,6 +53,7 @@ test('timing can’t be moved earlier than the server’s buffer allows', () => 
     assert.equal(clampTiming(500, 700), 500);
     assert.equal(clampTiming(50, -100), 0);
     assert.equal(clampTiming(-900, 100), -500);
+    assert.equal(clampTiming(500, 444.67), 440);
 });
 
 test('timing in words', () => {
