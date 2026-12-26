@@ -11,11 +11,16 @@ async function view(): Promise<ReactNode> {
     const { default: SnapWeb } = await import('./components/SnapWeb');
     return <StrictMode><SnapWeb /></StrictMode>;
   }
-  const [{ App }, { Player }] = await Promise.all([import('./player/App'), import('./player/player')]);
+  const { App, Player } = await import('./player');
   return <App player={new Player()} />;
 }
 
 window.addEventListener('hashchange', () => window.location.reload());
 
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
-view().then(content => root.render(content));
+view()
+  .catch(error => {
+    console.error(error);
+    return <p>This page didn’t load completely. Check that you’re on the silent disco WiFi, then reload it.</p>;
+  })
+  .then(content => root.render(content));

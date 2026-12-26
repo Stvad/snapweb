@@ -9,12 +9,7 @@ export const TIMING_STEP_MS = 10;
 
 const MAX_DELAY_MS = 500;
 
-export interface StreamInfo {
-    id: string;
-    status: string;
-}
-
-export function channelsOf(streams: StreamInfo[]): string[] {
+export function channelsOf(streams: { id: string }[]): string[] {
     return streams.map(stream => stream.id).filter(id => id !== TIMING_STREAM);
 }
 
@@ -24,6 +19,27 @@ export function chooseChannel(channels: string[], picked: string | null, current
         if (candidate !== null && channels.includes(candidate))
             return candidate;
     return channels[0] ?? null;
+}
+
+export interface Wishes {
+    /** The stream this phone should move to, or null to stay wherever the server has it. */
+    stream: string | null;
+    /** Undo the mute of its group. Has to be asked for even after leaving that group: the phone isn't told otherwise. */
+    unmute: boolean;
+}
+
+export interface GroupInfo {
+    stream: string;
+    /** Other phones are in it too. The server only switches and mutes whole groups. */
+    shared: boolean;
+}
+
+/** The next request to make, one at a time, to get from where the server has this phone to what the guest asked for. */
+export function nextStep(wishes: Wishes, group: GroupInfo): 'leave group' | 'switch' | 'unmute' | null {
+    const step = wishes.stream !== null && wishes.stream !== group.stream ? 'switch'
+        : wishes.unmute ? 'unmute'
+        : null;
+    return step !== null && group.shared ? 'leave group' : step;
 }
 
 export type Status =
@@ -37,7 +53,7 @@ export type Status =
 export interface Conditions {
     wantsPlay: boolean;
     connected: boolean;
-    /** False only for the first moments after the page opened. */
+    /** Not connected, for longer than connecting normally takes. */
     connectionFailed: boolean;
     audioFlowing: boolean;
     channelIdle: boolean;

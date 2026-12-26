@@ -149,7 +149,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .timing-value { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .timing-value output { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 
-/* New tab, so the music keeps playing in this one. */
 .more { padding-top: 16px; border-top: 1px solid var(--surface-high); min-height: 60px; color: var(--muted); }
 
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 16px; border-top: 1px solid var(--surface-high); cursor: pointer; font-weight: 600; }

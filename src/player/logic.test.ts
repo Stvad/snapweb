@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { channelsOf, chooseChannel, clampTiming, describeTiming, statusOf, type Conditions } from './logic.ts';
+import { channelsOf, chooseChannel, clampTiming, describeTiming, nextStep, statusOf, type Conditions } from './logic.ts';
 
 test('the timing tick is not offered as a channel', () => {
     assert.deepEqual(
-        channelsOf([{ id: 'Music', status: 'playing' }, { id: 'Calibration', status: 'playing' }]),
+        channelsOf([{ id: 'Music' }, { id: 'Calibration' }]),
         ['Music']);
 });
 
@@ -60,4 +60,23 @@ test('timing in words', () => {
     assert.equal(describeTiming(0), 'Not adjusted');
     assert.equal(describeTiming(20), '20 ms earlier');
     assert.equal(describeTiming(-30), '30 ms later');
+});
+
+const group = { stream: 'Red', shared: false };
+const nothing = { stream: null, unmute: false };
+
+test('never moves without having been asked to, whatever the server did with this phone', () => {
+    assert.equal(nextStep(nothing, group), null);
+    assert.equal(nextStep(nothing, { stream: 'Calibration', shared: true }), null);
+});
+
+test('moves only itself: leaves a shared group before switching or unmuting', () => {
+    assert.equal(nextStep({ ...nothing, stream: 'Blue' }, group), 'switch');
+    assert.equal(nextStep({ ...nothing, stream: 'Blue' }, { ...group, shared: true }), 'leave group');
+    assert.equal(nextStep({ ...nothing, unmute: true }, group), 'unmute');
+    assert.equal(nextStep({ ...nothing, unmute: true }, { ...group, shared: true }), 'leave group');
+});
+
+test('is done once the server has it there', () => {
+    assert.equal(nextStep({ ...nothing, stream: 'Red' }, { ...group, shared: true }), null);
 });

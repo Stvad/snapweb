@@ -135,6 +135,7 @@ function Settings({ player, state, onDone }: { player: Player; state: PlayerStat
                             />
                         </label>}
                 </>}
+            {/* A new tab, so the music keeps playing in this one */}
             <a className="more" href="#all" target="_blank" rel="noreferrer">All phones and server settings</a>
         </div>
     );

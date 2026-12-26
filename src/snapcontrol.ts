@@ -473,6 +473,11 @@ class SnapControl {
         this.sendRequest('Stream.Control', json);
     }
 
+    /** Ask for the smallest possible answer, to see whether the connection still works. */
+    public ping() {
+        this.sendRequest('Server.GetRPCVersion');
+    }
+
     private sendRequest(method: string, params?: any): number {
         const msg: any = {
             id: ++this.msg_id,
@@ -492,9 +497,12 @@ class SnapControl {
         let refresh: boolean = false;
         const json_msg = JSON.parse(msg);
         const is_response: boolean = (json_msg.id !== undefined);
+        this.last_message_at = window.performance.now();
+        if (is_response)
+            this.last_reply_id = json_msg.id;
         // console.debug("Received " + (is_response ? "response" : "notification") + ", json: " + JSON.stringify(json_msg))
         if (is_response) {
-            if (json_msg.id === this.status_req_id) {
+            if (json_msg.id === this.status_req_id && json_msg.result) {
                 this.server = new Snapcast.Server(json_msg.result.server);
                 refresh = true;
             }
@@ -531,6 +539,9 @@ class SnapControl {
     server: Snapcast.Server;
     msg_id: number;
     status_req_id: number;
+    /** Requests are answered in order: everything up to this id has been. */
+    last_reply_id: number = -1;
+    last_message_at: number = 0;
     timer: ReturnType<typeof setTimeout> | null;
 }
 
